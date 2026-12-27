@@ -109,7 +109,7 @@ func Savetodb(databasePath string, dev []config.Dev, tokens map[int]string, maxs
 	for i, d := range dev {
 		ip := d.IP
 		routerNum := i
-		cpu, cpu_tp, mem, upSpeed, downSpeed, upTotal, downTotal, deviceNum, devs = getRouterStats(i, tokens, ip)
+		cpu, cpu_tp, mem, upSpeed, downSpeed, upTotal, downTotal, deviceNum, devs = getRouterStats(i, tokens, d)
 		var count int64
 		db.Model(&RouterHistory{}).Where("router_num = ?", routerNum).Count(&count)
 		if count >= int64(maxsaved) {
@@ -196,12 +196,12 @@ func GetDeviceHistory(databasePath string, deviceMac string, fixupfloat bool) []
 	return history
 }
 
-func getRouterStats(routernum int, tokens map[int]string, ip string) (int, int, int, int, int, int, int, int, []interface{}) {
+func getRouterStats(routernum int, tokens map[int]string, router config.Dev) (int, int, int, int, int, int, int, int, []interface{}) {
 	if tokens[routernum] == "" {
 		return 0, 0, 0, 0, 0, 0, 0, 0, []interface{}{}
 	}
 	// 需要添加token过期处理
-	url := fmt.Sprintf("http://%s/cgi-bin/luci/;stok=%s/api/misystem/status", ip, tokens[routernum])
+	url := fmt.Sprintf("http://%s/cgi-bin/luci/;stok=%s/api/misystem/status", router.IP, tokens[routernum])
 	resp, err := http.Get(url)
 	checkErr(err)
 	defer resp.Body.Close()
@@ -218,13 +218,26 @@ func getRouterStats(routernum int, tokens map[int]string, ip string) (int, int, 
 	uploadtotal := int(uploadtotalTemp)
 	downloadtotal := int(downloadtotalTemp)
 
-	cpuload := int(result["cpu"].(map[string]interface{})["load"].(float64) * 100)
+	cpuStatus, _ := result["cpu"].(map[string]interface{})
+	load, _ := cpuStatus["load"].(float64)
+	cpuload := historyCPUPercent(load, router.IsLocal, cpu.Percent)
 	cpu_tp := int(result["temperature"].(float64))
 	memusage := int(result["mem"].(map[string]interface{})["usage"].(float64) * 100)
 	devicenum_now := int(result["count"].(map[string]interface{})["online"].(float64))
 	devs := result["dev"].([]interface{})
 
 	return cpuload, cpu_tp, memusage, upspeed, downspeed, uploadtotal, downloadtotal, devicenum_now, devs
+}
+
+func historyCPUPercent(load float64, isLocal bool, sample func(time.Duration, bool) ([]float64, error)) int {
+	// gopsutil already returns a percentage. The router API returns a fraction.
+	if isLocal {
+		values, err := sample(time.Second, false)
+		if err == nil && len(values) > 0 && values[0] >= 0 && values[0] <= 100 {
+			return int(values[0])
+		}
+	}
+	return int(load * 100)
 }
 
 // func roundToOneDecimal(num int) int {

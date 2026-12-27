@@ -61,10 +61,10 @@ func init() {
 	flag.StringVar(&databasepath, "databasepath", filepath.Join(filepath.Dir(appPath), "database.db"), "database path")
 	flag.StringVar(&autocheckupdate, "autocheckupdate", "true", "auto check updates")
 	flag.StringVar(&skipCheck, "skip-check", "false", "skip router availability check")
-	flag.Parse()
 }
 
 func LoadConfig() (*AppConfig, error) {
+	flag.Parse()
 	v := viper.New()
 	v.SetConfigFile(configPath)
 	v.SetConfigType("yaml")
